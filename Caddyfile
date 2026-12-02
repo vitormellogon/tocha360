@@ -1,0 +1,7 @@
+tocha360.praiadatocha.pt {
+	encode gzip
+	request_body {
+		max_size 10MB
+	}
+	reverse_proxy app:3000
+}

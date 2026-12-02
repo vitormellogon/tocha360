@@ -1,0 +1,30 @@
+# Instalação num servidor (VPS na UE) com HTTPS automático (Let's Encrypt via Caddy).
+# 1) cp .env.example .env  e preencher
+# 2) apontar reportar.praiadatocha.pt (registo A) para o IP do servidor
+# 3) docker compose up -d --build
+# 4) docker compose exec app node scripts/create-admin.js amptocha "Nome"
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATA_DIR: /app/data
+      PORT: 3000
+    volumes:
+      - ./data:/app/data
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+    depends_on:
+      - app
+
+volumes:
+  caddy_data:

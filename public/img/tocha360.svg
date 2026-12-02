@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 56" fill="none">
+  <!-- Tocha 360: ponto de mapa com o palheiro da Tocha, em traço -->
+  <path d="M24 54s-19-16.4-19-31.5a19 19 0 0 1 38 0C43 37.6 24 54 24 54z" fill="#E2B74D"/>
+  <path d="M24 54s-19-16.4-19-31.5a19 19 0 0 1 38 0C43 37.6 24 54 24 54z" stroke="#072848" stroke-opacity=".18" stroke-width="1.5"/>
+  <g stroke="#072848" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M13.5 20.5 24 12.5l10.5 8"/>
+    <path d="M16 18.6V32h16V18.6"/>
+    <path d="M21.2 32v-6.2h5.6V32"/>
+  </g>
+</svg>

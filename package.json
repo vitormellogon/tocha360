@@ -1,0 +1,29 @@
+{
+  "name": "tocha360",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TOCHA 360° – plataforma de reporte e gestão de ocorrências da AMPT (Praia da Tocha)",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server/index.js",
+    "dev": "node --watch --env-file-if-exists=.env server/index.js",
+    "create-admin": "node --env-file-if-exists=.env scripts/create-admin.js",
+    "backup": "node --env-file-if-exists=.env scripts/backup.js"
+  },
+  "dependencies": {
+    "@fontsource-variable/public-sans": "^5.3.0",
+    "@fontsource/young-serif": "^5.3.0",
+    "altcha": "^3.7.0",
+    "altcha-lib": "^2.10.0",
+    "express": "^5.3.0",
+    "leaflet": "^1.9.4",
+    "nodemailer": "^10.6.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@turf/buffer": "^7.4.0"
+  }
+}

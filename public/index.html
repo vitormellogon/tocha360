@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Tocha 360 · Observatório da Tocha</title>
+    <meta name="description" content="Observatório da Tocha: marque no mapa o que precisa de atenção, da praia à vila. Uma plataforma da AMPT, que verifica cada caso e o encaminha para quem o pode resolver." />
+    <meta name="theme-color" content="#072848" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="img/tocha360.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="img/tocha360-512.png" />
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="vendor/fonts/public-sans/index.css" />
+    <link rel="stylesheet" href="vendor/fonts/young-serif/latin-400.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body data-view="list">
+    <div class="app">
+      <header class="header">
+        <a class="brand" href="./">
+          <img class="brand-mark" src="img/tocha360.svg" alt="" width="38" height="44" />
+          <span class="brand-text">
+            <strong>Tocha <span class="num">360</span></strong>
+            <small>Observatório da Tocha</small>
+          </span>
+        </a>
+        <nav class="header-nav">
+          <a href="https://www.praiadatocha.pt/" class="header-link-soft">praiadatocha.pt</a>
+          <a class="header-link" href="admin">Área AMPT</a>
+        </nav>
+      </header>
+      <div class="body">
+        <aside class="side" id="side" aria-live="polite">
+          <p class="muted">A carregar…</p>
+        </aside>
+        <section class="workspace" aria-label="Mapa da Tocha">
+          <div id="map" class="map"></div>
+          <div class="map-tools">
+            <button type="button" class="glass" id="btn-gps" title="Ir para a minha localização">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="7.5" /></svg>
+              <span>GPS</span>
+            </button>
+            <button type="button" class="glass" id="btn-area" title="Ver toda a área abrangida">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="3 3" /><circle cx="12" cy="12" r="2" /></svg>
+              <span>Área</span>
+            </button>
+          </div>
+          <div class="mapfoot" id="mapfoot" role="status"></div>
+        </section>
+      </div>
+    </div>
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="vendor/altcha/main/altcha.js"></script>
+    <script type="module" src="vendor/altcha/i18n/pt-pt.js"></script>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

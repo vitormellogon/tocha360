@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="pt-PT">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex" />
+    <title>Área AMPT · Tocha 360</title>
+    <meta name="theme-color" content="#072848" />
+    <link rel="icon" href="img/tocha360.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="vendor/leaflet/leaflet.css" />
+    <link rel="stylesheet" href="vendor/fonts/public-sans/index.css" />
+    <link rel="stylesheet" href="vendor/fonts/young-serif/latin-400.css" />
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body data-auth="out" class="is-admin">
+    <div class="app">
+      <header class="header">
+        <a class="brand" href="admin">
+          <img class="brand-mark" src="img/tocha360.svg" alt="" width="38" height="44" />
+          <span class="brand-text">
+            <strong>Tocha <span class="num">360</span></strong>
+            <small>Área de gestão da AMPT</small>
+          </span>
+        </a>
+        <nav class="header-nav" id="user-box"></nav>
+      </header>
+      <div class="body">
+        <aside class="side" id="side" aria-live="polite">
+          <p class="muted">A carregar…</p>
+        </aside>
+        <section class="workspace" aria-label="Mapa de gestão">
+          <div id="map" class="map"></div>
+          <div class="mapfoot" id="mapfoot" role="status"></div>
+        </section>
+      </div>
+    </div>
+    <script src="vendor/leaflet/leaflet.js"></script>
+    <script type="module" src="vendor/altcha/main/altcha.js"></script>
+    <script type="module" src="vendor/altcha/i18n/pt-pt.js"></script>
+    <script type="module" src="js/admin.js"></script>
+  </body>
+</html>
