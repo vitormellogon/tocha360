@@ -3,7 +3,7 @@
 //  - ficheiros da app (JS, CSS, letras): cópia guardada, atualizada em segundo plano;
 //  - mosaicos do mapa: guardados à medida que são vistos (limite de 600);
 //  - área AMPT e envios: nunca guardados (sempre pela rede).
-const VERSION = 'tocha360-v10';
+const VERSION = 'tocha360-v11';
 const SHELL = `${VERSION}-app`;
 const DATA = `${VERSION}-dados`;
 const TILES = `${VERSION}-mapa`;
@@ -49,7 +49,7 @@ self.addEventListener('activate', (event) => {
 
 const isTile = (url) => url.hostname === 'tile.openstreetmap.org' || url.hostname === 'server.arcgisonline.com';
 const PUBLIC_API = /\/api\/(config|occurrences|notices|photo-points|assets|photos\/)/;
-const NEVER = /\/api\/(admin|auth|altcha|reports|subscriptions|track)|\/admin(\/|$)/;
+const NEVER = /\/api\/(admin|auth|altcha|reports|subscriptions|track|parceiro)|\/(admin|parceiro)(\/|$|\?)/;
 
 async function networkFirst(req, cacheName) {
   const cache = await caches.open(cacheName);

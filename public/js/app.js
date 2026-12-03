@@ -6,7 +6,7 @@ import { timeline } from './timeline.js';
 import { picker, segmented, tiles } from './picker.js';
 import { icon } from './icons.js';
 import { t, locale, translateDom, langToggle } from './i18n.js';
-import { myReports, addMyReport, removeMyReport, hasVoted, markVoted, unmarkVoted } from './store.js';
+import { myReports, addMyReport, removeMyReport, hasVoted, markVoted, unmarkVoted, mySignal, setMySignal } from './store.js';
 import { registerServiceWorker, enqueue, queued, flushQueue } from './offline.js';
 
 const side = document.getElementById('side');
@@ -450,12 +450,15 @@ function clearFilters() {
 const listTitle = (n) => (n === 1 ? '1 ocorrência' : `${n} ocorrências`);
 
 function counts(r) {
-  if (!r.confirmations && !r.upvotes) return null;
+  const gone = (r.signals?.resolvida || 0) + (r.signals?.nao_existe || 0);
+  if (!r.confirmations && !r.upvotes && !gone && !r.verified) return null;
   return h(
     'span',
     { class: 'counts' },
+    r.verified ? h('span', { class: 'count-verified', title: t('Confirmado no local por {who}', { who: r.verified.by }) }, icon('shield', 14)) : null,
     r.confirmations ? h('span', { title: 'Pessoas que também viram' }, icon('eye', 14), r.confirmations) : null,
     r.upvotes ? h('span', { title: 'Pessoas que dão prioridade' }, icon('up', 14), r.upvotes) : null,
+    gone ? h('span', { class: 'count-gone', title: 'Pessoas que dizem que já não está lá' }, icon('checkCircle', 14), gone) : null,
   );
 }
 
@@ -606,6 +609,9 @@ function showDetail(r) {
       h('span', { class: `chip status-${slug(r.status)}` }, r.status),
       r.campaign ? h('span', { class: 'chip' }, icon('storm', 14), r.campaign) : null,
     ),
+    r.verified
+      ? h('p', { class: 'verified-line' }, icon('shield', 16), h('span', {}, t('Confirmado no local por {who}, {date}', { who: r.verified.by, date: fmtDate(r.verified.at) })))
+      : null,
     r.afterPhoto && r.photo
       ? h(
           'div',
@@ -627,6 +633,7 @@ function showDetail(r) {
     h('p', { class: 'pre' }, r.description),
     r.asset ? h('p', { class: 'small' }, icon('pin', 14), ' ' + t('Equipamento: {asset}', { asset: r.asset })) : null,
     closed ? null : voteBox(r),
+    closed || !r.signals ? null : stillThereBox(r),
     r.proposal ? h('div', { class: 'box' }, h('h3', {}, 'Sugestão do morador'), h('p', { class: 'pre' }, r.proposal)) : null,
     h('section', { class: 'box' }, h('h3', {}, 'Percurso'), timeline({ ...r, moderation: 'aprovada', isPublic: true })),
     h('button', { type: 'button', class: 'btn-link', onclick: () => copyLink(`?o=${r.id}`) }, icon('link', 16), ' Copiar link desta ocorrência'),
@@ -655,6 +662,47 @@ function voteBox(r) {
     btn('vi', 'eye', 'Também vi isto', 'Confirma que o problema existe', r.confirmations),
     btn('apoio', 'up', 'Dar prioridade', 'Acha que deve ser resolvido depressa', r.upvotes),
   );
+}
+
+// "Ainda está lá?" (como no Waze): um sinal por pessoa. Não muda o estado nem tira a ocorrência
+// do mapa; avisa a AMPT para ir confirmar (ou lembra que já foi resolvido e ainda não foi marcado).
+function stillThereBox(r) {
+  const mine = mySignal(r.id);
+  const s = r.signals || { resolvida: 0, nao_existe: 0 };
+  const opt = (kind, ic, label) =>
+    h(
+      'button',
+      {
+        type: 'button',
+        class: `still-opt${mine === kind ? ' on' : ''}`,
+        'aria-pressed': mine === kind ? 'true' : 'false',
+        onclick: () => signal(r, mine === kind ? null : kind),
+      },
+      icon(mine === kind ? 'check' : ic, 16),
+      h('span', {}, label),
+      s[kind] ? h('span', { class: 'still-n' }, s[kind]) : null,
+    );
+  return h(
+    'section',
+    { class: 'still' },
+    h('h3', {}, 'Passou por lá? Ainda está assim?'),
+    h('div', { class: 'still-opts' }, opt('resolvida', 'checkCircle', 'Já foi resolvido'), opt('nao_existe', 'question', 'Não encontrei')),
+    h('p', { class: 'small muted' }, mine ? 'Obrigado. A AMPT vai confirmar no local. Toque outra vez para retirar.' : 'Não muda o estado da ocorrência: só avisa a AMPT para ir confirmar.'),
+  );
+}
+
+async function signal(r, kind) {
+  try {
+    const res = kind
+      ? await api(`api/occurrences/${r.id}/signal`, { method: 'POST', body: { kind } })
+      : await api(`api/occurrences/${r.id}/signal`, { method: 'DELETE' });
+    r.signals = res.signals;
+    setMySignal(r.id, kind);
+    toast(kind ? 'Obrigado. A AMPT vai confirmar.' : 'Resposta retirada.');
+    showDetail(r);
+  } catch (e) {
+    toast(e.message, 'error');
+  }
 }
 
 async function vote(r, kind, { after } = {}) {

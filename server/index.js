@@ -38,6 +38,7 @@ import { registerFeatures, activeCampaign, campaignName, newToken, forwardedWith
 import { ASSET_KINDS, assetKind } from './assets.js';
 import { REJECTION_TYPES, rejectionType } from './rejections.js';
 import { startJobs } from './jobs.js';
+import { registerPartners, signalSummary, publicVerification, adminFlags, verificationsFor, markReviewed, verificationPhotoOwner } from './partners.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -138,6 +139,9 @@ function publicView(o) {
     forwarded: forwardedWithDates(o.id),
     history: statusHistory(o.id),
     asset: assetLabel(o.asset_id),
+    // "Ainda está lá?" (sinais ainda não revistos pela AMPT) e confirmação no local por um parceiro.
+    signals: signalSummary(o.id),
+    verified: publicVerification(o.id),
   };
 }
 
@@ -158,10 +162,12 @@ function adminView(o, { full = false } = {}) {
     campaignName: campaignName(o.campaign_id),
     asset: assetLabel(o.asset_id),
     canBlockSender: Boolean(ip_hash),
+    ...adminFlags(o.id),
   };
   if (!full) return base;
   return {
     ...base,
+    verifications: verificationsFor(o.id),
     dispatches: dispatchesFor(o.id),
     suggestedEntities: suggestedEntityIds(o.category),
     message: buildMessage(o),
@@ -289,9 +295,15 @@ app.get('/api/photos/:name', (req, res) => {
   if (!PHOTO_NAME.test(name)) return res.sendStatus(404);
   const o = db.prepare('SELECT moderation, public FROM occurrences WHERE photo = ? OR after_photo = ? OR instr(photos, ?) > 0').get(name, name, `"${name}"`);
   const pp = o ? null : db.prepare('SELECT moderation FROM point_photos WHERE photo = ?').get(name);
-  if (!o && !pp) return res.sendStatus(404);
-  const isPublic = o ? o.moderation === 'aprovada' && o.public === 1 : pp.moderation === 'aprovada';
-  if (!isPublic && !auth.getUser(req)) return res.sendStatus(404);
+  const vf = o || pp ? null : verificationPhotoOwner(name);
+  if (!o && !pp && !vf) return res.sendStatus(404);
+  const isPublic = o ? o.moderation === 'aprovada' && o.public === 1 : pp ? pp.moderation === 'aprovada' : false;
+  if (!isPublic) {
+    const u = auth.getUser(req);
+    // Parceiros: só fotografias de ocorrências por aprovar/aprovadas e das suas próprias verificações.
+    const ok = u?.role === 'admin' || (u?.role === 'parceiro' && (vf ? vf.partner_id === u.partnerId : o ? o.moderation !== 'rejeitada' : false));
+    if (!ok) return res.sendStatus(404);
+  }
   res.setHeader('Cache-Control', isPublic ? 'public, max-age=86400' : 'private, no-store');
   res.sendFile(path.join(uploadsDir, name));
 });
@@ -386,6 +398,8 @@ admin.patch('/occurrences/:id', (req, res) => {
     audit(req.user.username, 'editada', o.id, { campos: keys.filter((k) => k !== 'resolved_at') });
     if (keys.includes('status')) audit(req.user.username, 'estado alterado', o.id, { estado: changes.status });
   }
+  // Mudar o estado responde aos sinais do público e às verificações dos parceiros.
+  if (keys.includes('status')) markReviewed(o.id);
   const updated = getOcc(o.id);
   if (keys.includes('status') && updated.moderation === 'aprovada') notifyReporter(updated, 'estado');
   res.json(adminView(updated, { full: true }));
@@ -572,6 +586,7 @@ admin.put('/entities/:id', (req, res) => {
 });
 
 registerFeatures({ app, admin, jsonSmall, jsonLarge, getOcc, adminView });
+registerPartners({ app, admin, jsonSmall, jsonLarge, getOcc, adminView });
 app.use('/api/admin', admin);
 
 app.get('/admin', (req, res) => res.sendFile(path.join(root, 'public', 'admin.html')));

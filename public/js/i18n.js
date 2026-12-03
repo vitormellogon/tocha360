@@ -7,7 +7,8 @@
 const STORE_KEY = 'tocha360-lang';
 
 function detect() {
-  if (/\/admin/.test(location.pathname)) return 'pt';
+  // A área AMPT e a página dos parceiros ficam sempre em português.
+  if (/\/(admin|parceiro)/.test(location.pathname)) return 'pt';
   try {
     const q = new URLSearchParams(location.search).get('lang');
     if (q === 'pt' || q === 'en') {
@@ -223,6 +224,16 @@ const EN = {
   'Toque outra vez para retirar': 'Tap again to undo',
   'Confirmação retirada.': 'Confirmation removed.',
   'Prioridade retirada.': 'Priority removed.',
+  'Passou por lá? Ainda está assim?': 'Been there? Is it still like this?',
+  'Já foi resolvido': "It's been fixed",
+  'Não encontrei': "I couldn't find it",
+  'Não muda o estado da ocorrência: só avisa a AMPT para ir confirmar.': "This doesn't change the report's status: it just tells AMPT to go and check.",
+  'Obrigado. A AMPT vai confirmar no local. Toque outra vez para retirar.': 'Thanks. AMPT will check on site. Tap again to undo.',
+  'Obrigado. A AMPT vai confirmar.': 'Thanks. AMPT will check.',
+  'Resposta retirada.': 'Answer removed.',
+  'Confirmado no local por {who}, {date}': 'Checked on site by {who}, {date}',
+  'Confirmado no local por {who}': 'Checked on site by {who}',
+  'Pessoas que dizem que já não está lá': "People who say it's no longer there",
   'Link copiado.': 'Link copied.',
   'Copie o link:': 'Copy the link:',
 

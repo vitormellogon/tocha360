@@ -4,6 +4,7 @@ import { createMap, occurrenceMarker, pickMarker, categoryColor } from './map.js
 import { picker, segmented } from './picker.js';
 import { icon } from './icons.js';
 import { renderIndicators, renderCampaigns, renderNotices, renderPoints, renderAssets } from './admin-extra.js';
+import { renderPartners, renderVerification } from './admin-partners.js';
 
 const side = document.getElementById('side');
 const mapFoot = document.getElementById('mapfoot');
@@ -47,6 +48,8 @@ async function init() {
   state.cfg = await api('api/config');
   const { user } = await api('api/auth/me');
   if (!user) return renderLogin();
+  // Parceiros (Junta, associações) têm a sua própria página.
+  if (user.role === 'parceiro') return location.replace('parceiro');
   state.me = user;
   await boot();
 }
@@ -72,6 +75,7 @@ function renderLogin(error = '') {
           if (!proof) return renderLoginError('Marque a caixa "Não sou um robô" e aguarde a verificação.');
           try {
             const r = await api('api/auth/login', { method: 'POST', body: { username: u.value, password: p.value, altcha: proof } });
+            if (r.user.role === 'parceiro') return location.replace('parceiro');
             state.me = r.user;
             await boot();
           } catch (err) {
@@ -144,6 +148,7 @@ async function refresh() {
 
 function visibleRows() {
   if (state.tab === 'pendentes') return state.rows.filter((r) => r.moderation === 'pendente');
+  if (state.tab === 'verificar') return state.rows.filter((r) => r.needsCheck);
   const { q, category, status, moderation, campaign } = state.filters;
   const qq = q.trim().toLowerCase();
   const rows = state.rows.filter(
@@ -205,6 +210,7 @@ const EXTRA_TABS = {
   avisos: renderNotices,
   erosao: renderPoints,
   equipamentos: renderAssets,
+  parceiros: renderPartners,
 };
 
 function extraCtx() {
@@ -237,17 +243,20 @@ function render() {
   setFooter(state.tab === 'pendentes' ? 'Marcadores tracejados = por aprovar.' : 'Clique num marcador para abrir a ocorrência.');
 
   const pending = state.rows.filter((r) => r.moderation === 'pendente').length;
+  const toCheck = state.rows.filter((r) => r.needsCheck).length;
   const tabs = h(
     'nav',
     { class: 'tabs', role: 'tablist' },
     [
       ['pendentes', `Por aprovar (${pending})`],
+      ['verificar', `Para verificar (${toCheck})`],
       ['todas', 'Todas'],
       ['indicadores', 'Indicadores'],
       ['levantamentos', 'Levantamentos'],
       ['avisos', 'Avisos'],
       ['erosao', 'Erosão'],
       ['equipamentos', 'Equipamentos'],
+      ['parceiros', 'Parceiros'],
       ['entidades', 'Entidades'],
     ].map(([id, label]) =>
       h(
@@ -285,7 +294,11 @@ function render() {
     tabs,
     banner,
     alertBox(state.error),
-    state.tab === 'todas' ? renderFilters() : h('p', { class: 'small muted' }, 'Nada é publicado nem enviado às entidades sem aprovação.'),
+    state.tab === 'todas'
+      ? renderFilters()
+      : state.tab === 'verificar'
+        ? h('p', { class: 'small muted' }, 'Ocorrências em que o público diz que já não estão lá, ou com respostas de parceiros por rever. Nada muda sozinho: confirme e atualize o estado, ou marque como revisto.')
+        : h('p', { class: 'small muted' }, 'Nada é publicado nem enviado às entidades sem aprovação.'),
     h('div', { id: 'list', class: 'list' }),
   );
   renderList();
@@ -375,11 +388,23 @@ function renderList() {
               h('small', {}, `${r.ref} · ${MODERATION[r.moderation]} · ${r.status} · ${r.category}`),
               h('small', {}, fmtDate(r.created_at), r.public ? ' · Público' : '', r.campaignName ? ` · ${r.campaignName}` : ''),
               r.confirmations || r.upvotes ? h('span', { class: 'counts' }, h('span', {}, icon('eye', 14), r.confirmations), h('span', {}, icon('up', 14), r.upvotes)) : null,
+              flagLine(r),
             ),
           ),
         )
-      : [h('p', { class: 'muted' }, state.tab === 'pendentes' ? 'Não há ocorrências por aprovar. 🎉' : 'Sem resultados.')]),
+      : [h('p', { class: 'muted' }, state.tab === 'pendentes' ? 'Não há ocorrências por aprovar. 🎉' : state.tab === 'verificar' ? 'Nada para verificar.' : 'Sem resultados.')]),
   );
+}
+
+const RESULT_SHORT = { confirmada: 'parceiro confirmou', resolvida: 'parceiro diz resolvida', nao_encontrada: 'parceiro não encontrou' };
+function flagLine(r) {
+  const gone = (r.signals?.resolvida || 0) + (r.signals?.nao_existe || 0);
+  const bits = [
+    gone ? h('span', { class: 'flag flag-gone' }, icon('checkCircle', 13), `${gone} dizem que já não está lá`) : null,
+    ...(r.partnerResults || []).map((x) => h('span', { class: 'flag flag-partner' }, icon('shield', 13), RESULT_SHORT[x] || x)),
+    r.openRequests ? h('span', { class: 'flag' }, icon('clock', 13), 'à espera de parceiro') : null,
+  ].filter(Boolean);
+  return bits.length ? h('span', { class: 'flags' }, bits) : null;
 }
 
 function exportRows(kind) {
@@ -409,9 +434,10 @@ function exportRows(kind) {
 
 async function openDetail(id) {
   try {
-    const [detail, camps] = await Promise.all([api(`api/admin/occurrences/${id}`), api('api/admin/campaigns')]);
+    const [detail, camps, partners] = await Promise.all([api(`api/admin/occurrences/${id}`), api('api/admin/campaigns'), api('api/admin/partners').catch(() => ({ rows: [] }))]);
     state.detail = detail;
     state.campaigns = camps.rows;
+    state.partners = partners.rows;
     state.draft = pickDraft(state.detail);
     state.moving = false;
     state.error = '';
@@ -594,6 +620,18 @@ function renderDetail() {
     header,
     alertBox(state.error),
     o.moderation === 'pendente' || o.moderation === 'rejeitada' ? renderApproval(o) : renderForwarding(o),
+    o.moderation === 'rejeitada' || !o.signals
+      ? null
+      : renderVerification(o, {
+          partners: state.partners,
+          act,
+          afterChange,
+          setStatus: async (status) => {
+            d.status = status;
+            const r = await act(() => saveDraft({ silent: true }), `Estado: ${status}.`);
+            if (r) afterChange(r);
+          },
+        }),
     editForm,
     renderAfterPhoto(o),
     reporter,

@@ -8,6 +8,7 @@ import { overdueRequests } from './stats.js';
 import { sendAdmin } from './notify.js';
 import fs from 'node:fs';
 import path from 'node:path';
+import { verificationPhotos } from './partners.js';
 import { uploadsDir, removePhoto, occurrencePhotos, onStorageFull, storageUsage, PHOTO_NAME } from './photos.js';
 
 const DAY = 86400000;
@@ -29,6 +30,8 @@ export function purgePersonalData() {
   // Pseudónimos de IP usados nos votos e nas fotografias: só são precisos durante pouco tempo.
   const short = new Date(Date.now() - 90 * DAY).toISOString();
   db.prepare('UPDATE votes SET voter_hash = NULL WHERE voter_hash IS NOT NULL AND created_at < ?').run(short);
+  // "Ainda está lá?": ao fim de 90 dias o sinal (e o seu pseudónimo) é apagado; já não diz nada sobre o local.
+  db.prepare('DELETE FROM signals WHERE created_at < ?').run(short);
   db.prepare('UPDATE point_photos SET ip_hash = NULL WHERE ip_hash IS NOT NULL AND created_at < ?').run(new Date(Date.now() - 30 * DAY).toISOString());
   // Zonas seguidas nunca confirmadas.
   db.prepare('DELETE FROM subscriptions WHERE confirmed = 0 AND created_at < ?').run(new Date(Date.now() - 7 * DAY).toISOString());
@@ -54,6 +57,7 @@ export function cleanPhotos() {
     if (o.after_photo) used.add(o.after_photo);
   }
   for (const x of db.prepare('SELECT photo FROM point_photos').all()) used.add(x.photo);
+  for (const x of verificationPhotos()) used.add(x);
   const old = Date.now() - 6 * 3600000;
   for (const f of fs.readdirSync(uploadsDir)) {
     if (used.has(f)) continue;

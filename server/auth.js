@@ -48,7 +48,12 @@ function cookie(value, maxAgeSec, path = '/') {
 }
 
 export function login(username, password) {
-  const user = db.prepare('SELECT * FROM users WHERE username = ? AND active = 1').get(String(username || '').trim().toLowerCase());
+  const user = db
+    .prepare(
+      `SELECT u.* FROM users u LEFT JOIN partners p ON p.id = u.partner_id
+       WHERE u.username = ? AND u.active = 1 AND (u.role != 'parceiro' OR p.active = 1)`,
+    )
+    .get(String(username || '').trim().toLowerCase());
   // Calcula sempre um hash para não revelar se o utilizador existe.
   const ok = verifyPassword(password ?? '', user ? user.password_hash : DUMMY_HASH);
   return ok && user ? user : null;
@@ -71,13 +76,24 @@ export function getUser(req) {
   if (!token) return null;
   const row = db
     .prepare(
-      `SELECT u.id, u.username, u.name, u.role, s.expires_at
+      `SELECT u.id, u.username, u.name, u.role, u.partner_id, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = ? AND u.active = 1`,
+       LEFT JOIN partners p ON p.id = u.partner_id
+       WHERE s.token_hash = ? AND u.active = 1 AND (u.role != 'parceiro' OR p.active = 1)`,
     )
     .get(sha256(token));
   if (!row || row.expires_at < Date.now()) return null;
-  return { id: row.id, username: row.username, name: row.name, role: row.role };
+  return { id: row.id, username: row.username, name: row.name, role: row.role, partnerId: row.partner_id ?? null };
+}
+
+// Parceiros locais (Junta, associações): só a API /api/parceiro, nunca a de administração.
+export function requirePartner(req, res, next) {
+  const user = getUser(req);
+  if (!user || user.role !== 'parceiro' || !user.partnerId) {
+    return res.status(401).json({ error: 'Sessão inválida ou expirada. Inicie sessão novamente.' });
+  }
+  req.user = user;
+  next();
 }
 
 export function requireAdmin(req, res, next) {

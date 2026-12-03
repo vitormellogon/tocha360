@@ -225,6 +225,58 @@ CREATE TABLE IF NOT EXISTS assets (
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT);
 `);
 
+// ---- Parceiros locais (Junta, associações) e verificação no local ----
+addCol('users', 'partner_id', 'INTEGER');
+addCol('occurrences', 'signals_reviewed_at', 'TEXT');
+db.exec(`
+-- Parceiros com acesso próprio (página /parceiro) para confirmar ocorrências no local.
+-- Zona: centro + raio; sem zona = toda a área do Tocha 360.
+CREATE TABLE IF NOT EXISTS partners (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'associacao' CHECK (kind IN ('junta', 'associacao', 'outra')),
+  email TEXT,
+  zone_label TEXT,
+  lat REAL,
+  lng REAL,
+  radius_m INTEGER,
+  see_pending INTEGER NOT NULL DEFAULT 1,
+  active INTEGER NOT NULL DEFAULT 1,
+  created_at TEXT NOT NULL
+);
+
+-- Pedidos de verificação da AMPT a um parceiro e verificações feitas no local.
+-- Um pedido tem result = NULL até o parceiro responder; o parceiro também pode verificar sem pedido.
+CREATE TABLE IF NOT EXISTS verifications (
+  id INTEGER PRIMARY KEY,
+  occurrence_id INTEGER NOT NULL REFERENCES occurrences(id) ON DELETE CASCADE,
+  partner_id INTEGER NOT NULL REFERENCES partners(id),
+  requested_by TEXT,
+  requested_at TEXT,
+  request_note TEXT,
+  result TEXT CHECK (result IN ('confirmada', 'resolvida', 'nao_encontrada')),
+  note TEXT,
+  photo TEXT,
+  verified_by TEXT,
+  verified_at TEXT,
+  reviewed_at TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_verif_occ ON verifications(occurrence_id);
+CREATE INDEX IF NOT EXISTS idx_verif_partner ON verifications(partner_id, result);
+
+-- Sinais do público ("Ainda está lá?"): já resolvido / não encontrei. Um por pessoa e ocorrência.
+-- Não mudam nada sozinhos: servem para a AMPT ir confirmar.
+CREATE TABLE IF NOT EXISTS signals (
+  id INTEGER PRIMARY KEY,
+  occurrence_id INTEGER NOT NULL REFERENCES occurrences(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('resolvida', 'nao_existe')),
+  voter_hash TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  UNIQUE (occurrence_id, voter_hash)
+);
+CREATE INDEX IF NOT EXISTS idx_signals_occ ON signals(occurrence_id);
+`);
+
 export const nowIso = () => new Date().toISOString();
 
 export function getMeta(key) {
