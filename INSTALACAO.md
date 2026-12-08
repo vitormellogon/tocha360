@@ -84,8 +84,19 @@ E copie `data/backups/` para fora do servidor, por exemplo para um bucket S3 na 
 
 ## 6. Atualizar a app
 
+Cada commit no ramo `main` é publicado automaticamente pelo GitHub Actions (`.github/workflows/deploy.yml`):
+
+1. constrói a imagem e confirma que a app arranca;
+2. copia o código para `/opt/tocha360` no servidor, sem tocar em `data/` nem no `.env`;
+3. reconstrói e reinicia a app. Se a versão nova não responder, volta à anterior e o workflow falha (o GitHub avisa por email).
+
+O workflow não guarda chaves no GitHub. Entra na AWS por OIDC com o papel `tocha360-github-deploy`, que só aceita o ramo `main` deste repositório, e pede ao Lightsail um certificado SSH válido por poucos minutos. Trabalho ainda não pronto deve ir para outro ramo.
+
+Para voltar à versão anterior à mão, no servidor:
+
 ```bash
-git pull && docker compose up -d --build
+cd /opt/tocha360
+docker tag tocha360-app:previous tocha360-app:latest && docker compose up -d --no-build app
 ```
 
 Os dados (`data/`) mantêm-se entre atualizações.

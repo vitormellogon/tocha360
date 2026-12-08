@@ -1,0 +1,87 @@
+name: Publicar em produção
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: producao
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  AWS_REGION: eu-west-1
+  INSTANCE: tocha360
+  SITE: https://tocha360.praiadatocha.pt
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Construir a imagem e testar o arranque
+        run: |
+          docker build -t tocha360-ci .
+          docker run -d --name ci -p 127.0.0.1:3000:3000 tocha360-ci
+          for _ in $(seq 1 30); do
+            if curl -fsS -o /dev/null http://127.0.0.1:3000/api/config && curl -fsS -o /dev/null http://127.0.0.1:3000/; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs ci
+          exit 1
+
+      # O papel na AWS só aceita execuções do ramo main deste repositório e só pode pedir acesso SSH ao servidor tocha360.
+      - uses: aws-actions/configure-aws-credentials@dc15517bef6b1d2dbba9c6871a971c61ecfbc08e # v6.3.2
+        with:
+          role-to-assume: arn:aws:iam::400920695421:role/tocha360-github-deploy
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Pedir acesso SSH temporário ao Lightsail
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/ssh"
+          mkdir -p "$dir"
+          aws lightsail get-instance-access-details --instance-name "$INSTANCE" --protocol ssh --output json > "$dir/access.json"
+          jq -r .accessDetails.privateKey "$dir/access.json" > "$dir/key"
+          jq -r .accessDetails.certKey "$dir/access.json" > "$dir/key-cert.pub"
+          jq -r '.accessDetails as $a | $a.hostKeys[] | "\($a.ipAddress) \(.algorithm) \(.publicKey)"' "$dir/access.json" > "$dir/known_hosts"
+          test -s "$dir/known_hosts"
+          cat > "$dir/config" <<EOF
+          Host prod
+            HostName $(jq -r .accessDetails.ipAddress "$dir/access.json")
+            User $(jq -r .accessDetails.username "$dir/access.json")
+            IdentityFile $dir/key
+            CertificateFile $dir/key-cert.pub
+            IdentitiesOnly yes
+            UserKnownHostsFile $dir/known_hosts
+            StrictHostKeyChecking yes
+          EOF
+          rm "$dir/access.json"
+          echo "SSH_CONFIG=$dir/config" >> "$GITHUB_ENV"
+
+      - name: Copiar o código para o servidor
+        run: |
+          rsync -az --delete \
+            --exclude /.git --exclude /data --exclude /.env --exclude node_modules \
+            -e "ssh -F $SSH_CONFIG" \
+            ./ prod:/opt/tocha360/
+
+      - name: Reconstruir e reiniciar a app
+        run: ssh -F "$SSH_CONFIG" prod bash /opt/tocha360/.github/scripts/deploy.sh
+
+      - name: Confirmar que o site responde
+        run: curl -fsS -o /dev/null --retry 5 --retry-all-errors --retry-delay 3 "$SITE/api/config"
